@@ -309,6 +309,7 @@ export const resumeData: ResumeData = {
         },
       ],
       techStack: 'Vue.js, TypeScript, RxJS, Webpack, Node.js, SEO',
+      note: '퇴직 시 연봉 약 1억 원 (기본급 8,000만 원 + 팀장급 성과급 약 2,000만 원, 2020년 기준)',
     },
     {
       company: '엔씨소프트 | 모바일퍼블리싱플랫폼실 팀원',
@@ -320,6 +321,7 @@ export const resumeData: ResumeData = {
       ],
       achievements: [],
       techStack: '',
+      note: '퇴직 사유: 동종 게임회사 스카우트',
     },
     {
       company: '카카오 | 메일파트 사원',
@@ -333,6 +335,7 @@ export const resumeData: ResumeData = {
       ],
       achievements: [],
       techStack: 'JavaScript, HTML5, CSS3, Java',
+      note: '퇴직 사유: 이직',
     },
     {
       company: '미래아이엔텍 | SI 사업부 대리',
@@ -345,6 +348,7 @@ export const resumeData: ResumeData = {
       ],
       achievements: [],
       techStack: '시스템설계',
+      note: '퇴직 사유: 이직',
     },
     {
       company: '솔루피아 | 계약직',
@@ -356,6 +360,7 @@ export const resumeData: ResumeData = {
       ],
       achievements: [],
       techStack: '',
+      note: '퇴직 사유: 이직',
     },
     {
       company: '네트빌 | 사업수행실 대리',
