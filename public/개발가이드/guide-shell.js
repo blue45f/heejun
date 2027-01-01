@@ -1,3 +1,54 @@
+// Search is a JavaScript-only interaction. Mount it once in the common shell
+// and leave the static list of document links available without JavaScript.
+function mountGuideSearch(doc) {
+  const header = doc.querySelector('.sidebar-header')
+  if (!header || doc.getElementById('search-input')) return
+
+  const container = doc.createElement('div')
+  container.className = 'search-container'
+  const svgNamespace = 'http://www.w3.org/2000/svg'
+  const svgElement = (tag, attributes) => {
+    const element = doc.createElementNS(svgNamespace, tag)
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value)
+    return element
+  }
+  const icon = svgElement('svg', {
+    class: 'search-icon',
+    width: '16',
+    height: '16',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  })
+  icon.append(
+    svgElement('circle', { cx: '11', cy: '11', r: '8' }),
+    svgElement('line', { x1: '21', y1: '21', x2: '16.65', y2: '16.65' }),
+  )
+
+  const searchInput = doc.createElement('input')
+  searchInput.type = 'text'
+  searchInput.id = 'search-input'
+  searchInput.className = 'search-input'
+  searchInput.setAttribute('aria-label', '가이드 검색')
+  searchInput.placeholder = '가이드 검색...'
+  const docItems = doc.querySelectorAll('.doc-item')
+  searchInput.addEventListener('input', () => {
+    const query = searchInput.value.toLowerCase().trim()
+    docItems.forEach((item) => {
+      const titleText = item.querySelector('.doc-title').textContent.toLowerCase()
+      const numText = item.querySelector('.doc-number').textContent.toLowerCase()
+      item.style.display = titleText.includes(query) || numText.includes(query) ? '' : 'none'
+    })
+  })
+  container.append(icon, searchInput)
+  header.append(container)
+}
+
 document.addEventListener('DOMContentLoaded', function () {
   // 1. Generate TOC Dynamically
   const headers = document.querySelectorAll('.content-wrapper h2, .content-wrapper h3')
@@ -68,26 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
     })
   }
 
-  // 2. Search Input Filtering for Left Sidebar
-  const searchInput = document.getElementById('search-input')
-  const docItems = document.querySelectorAll('.doc-item')
-
-  if (searchInput) {
-    searchInput.addEventListener('input', function (e) {
-      const query = e.target.value.toLowerCase().trim()
-
-      docItems.forEach((item) => {
-        const titleText = item.querySelector('.doc-title').textContent.toLowerCase()
-        const numText = item.querySelector('.doc-number').textContent.toLowerCase()
-
-        if (titleText.includes(query) || numText.includes(query)) {
-          item.style.display = ''
-        } else {
-          item.style.display = 'none'
-        }
-      })
-    })
-  }
+  mountGuideSearch(document)
 
   // 3. Adjust Mermaid Node Text Contrast Dynamically
   function adjustMermaidContrast() {
@@ -103,9 +135,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Check RGB format
         const rgb = fill.match(/\d+/g)
         if (rgb && rgb.length >= 3) {
-          const r = parseInt(rgb[0])
-          const g = parseInt(rgb[1])
-          const b = parseInt(rgb[2])
+          const r = Number.parseInt(rgb[0])
+          const g = Number.parseInt(rgb[1])
+          const b = Number.parseInt(rgb[2])
           const yiq = (r * 299 + g * 587 + b * 114) / 1000
           isLight = yiq > 128
         } else if (fill.startsWith('#')) {
@@ -118,9 +150,9 @@ document.addEventListener('DOMContentLoaded', function () {
               .join('')
           }
           if (hex.length === 6) {
-            const r = parseInt(hex.substr(0, 2), 16)
-            const g = parseInt(hex.substr(2, 2), 16)
-            const b = parseInt(hex.substr(4, 2), 16)
+            const r = Number.parseInt(hex.substr(0, 2), 16)
+            const g = Number.parseInt(hex.substr(2, 2), 16)
+            const b = Number.parseInt(hex.substr(4, 2), 16)
             const yiq = (r * 299 + g * 587 + b * 114) / 1000
             isLight = yiq > 128
           }

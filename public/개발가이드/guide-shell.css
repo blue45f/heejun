@@ -95,7 +95,10 @@ body {
   color: var(--text-primary);
   font-size: 0.88rem;
   outline: none;
-  transition: all 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background-color 0.2s;
 }
 
 .search-input:focus {
@@ -133,7 +136,12 @@ body {
   text-decoration: none;
   font-size: 0.88rem;
   border-radius: 8px;
-  transition: all 0.2s;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    border-left-color 0.2s,
+    border-left-width 0.2s,
+    font-weight 0.2s;
   font-weight: 500;
 }
 
@@ -197,7 +205,10 @@ body {
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 0.85rem;
-  transition: all 0.2s;
+  transition:
+    color 0.2s,
+    border-left-color 0.2s,
+    font-weight 0.2s;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

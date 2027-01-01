@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import process from 'node:process';
+import { validateGuideSearch } from './validate-guide-search.mjs';
 
 function parseJsonReportPath(argv) {
   for (let i = 0; i < argv.length; i += 1) {
@@ -324,6 +325,15 @@ function validateGuideHtmlShell(guideFiles) {
       errors.push(`missing shared guide asset: ${asset}`);
     }
   }
+  const scriptPath = path.join(GUIDE_DIR, scriptSrc);
+  if (fs.existsSync(scriptPath)) {
+    try {
+      validateGuideSearch(readText(scriptPath));
+    } catch (error) {
+      errors.push(`shared guide search regression: ${error.message}`);
+    }
+  }
+  const expectedLinks = guideFiles.map((file) => path.basename(file).replace(/\.md$/, '.html')).sort();
   for (const file of guideFiles) {
     const htmlFile = file.replace(/\.md$/, '.html');
     if (!fs.existsSync(htmlFile)) {
@@ -335,9 +345,14 @@ function validateGuideHtmlShell(guideFiles) {
     if (!article || /<script\b/i.test(article)) {
       errors.push(`unexpected executable markup in guide article: ${path.basename(htmlFile)}`);
     }
-    const search = html.match(/<input\b[^>]*\bid="search-input"[^>]*>/g) ?? [];
-    if (search.length !== 1 || !/\baria-label="가이드 검색"/.test(search[0])) {
-      errors.push(`unlabelled guide search: ${path.basename(htmlFile)}`);
+    if (!/<div class="sidebar-header">/.test(html) || /<input\b[^>]*\bid="search-input"[^>]*>/.test(html)) {
+      errors.push(`missing shared search mount point or duplicated widget: ${path.basename(htmlFile)}`);
+    }
+    // All links remain in the HTML, including for readers without JavaScript.
+    const links = [...html.matchAll(/<a\s+href="([^"]+)"\s+class="doc-link(?: active)?">/g)]
+      .map((match) => match[1]).sort();
+    if (JSON.stringify(links) !== JSON.stringify(expectedLinks)) {
+      errors.push(`incomplete static guide navigation: ${path.basename(htmlFile)}`);
     }
     if (
       (html.match(/<link\b[^>]*\bhref="guide-shell\.css"[^>]*>/g) ?? []).length !== 1 ||
