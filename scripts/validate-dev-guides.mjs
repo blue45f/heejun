@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import process from 'node:process';
+import { validateGuideSearch } from './validate-guide-search.mjs';
 
 function parseJsonReportPath(argv) {
   for (let i = 0; i < argv.length; i += 1) {
@@ -311,6 +312,69 @@ const REQUIRED_GUIDE_SECTIONS = new Map([
     ],
   ],
 ]);
+
+// Validate the checked-in HTML, not only its Markdown source, so shared-shell
+// and search accessibility regressions fail the same guide gate.
+async function validateGuideSharedAssets() {
+  const errors = [];
+  for (const asset of ['guide-shell.css', 'guide-shell.js']) {
+    const assetPath = path.join(GUIDE_DIR, asset);
+    if (!fs.existsSync(assetPath) || fs.statSync(assetPath).size === 0) {
+      errors.push(`missing shared guide asset: ${asset}`);
+    }
+  }
+  if (fs.existsSync(path.join(GUIDE_DIR, 'guide-shell.js'))) {
+    try {
+      await validateGuideSearch();
+    } catch (error) {
+      errors.push(`shared guide search regression: ${error.message}`);
+    }
+  }
+  return errors;
+}
+
+function validateGuideHtmlFile(htmlFile, expectedLinks) {
+  const fileName = path.basename(htmlFile);
+  if (!fs.existsSync(htmlFile)) return [`missing generated guide: ${fileName}`];
+  const html = readText(htmlFile);
+  const errors = [];
+  const article = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0];
+  if (!article || /<script\b/i.test(article)) {
+    errors.push(`unexpected executable markup in guide article: ${fileName}`);
+  }
+  if (!/<div class="sidebar-header">/.test(html) || /<input\b[^>]*\bid="search-input"[^>]*>/.test(html)) {
+    errors.push(`missing shared search mount point or duplicated widget: ${fileName}`);
+  }
+  // All links remain in the HTML, including for readers without JavaScript.
+  const links = [...html.matchAll(/<a\s+href="([^"]+)"\s+class="doc-link(?: active)?">/g)]
+    .map((match) => match[1]);
+  const uniqueLinks = new Set(links);
+  if (links.length !== expectedLinks.size || uniqueLinks.size !== expectedLinks.size || links.some((link) => !expectedLinks.has(link))) {
+    errors.push(`incomplete static guide navigation: ${fileName}`);
+  }
+  if (
+    (html.match(/<link\b[^>]*\bhref="guide-shell\.css"[^>]*>/g) ?? []).length !== 1 ||
+    (html.match(/<script\b[^>]*\bsrc="guide-shell\.js"[^>]*>/g) ?? []).length !== 1 ||
+    html.includes('Generate TOC Dynamically') ||
+    html.includes('--left-sidebar-width: 320px;')
+  ) {
+    errors.push(`duplicated or missing shared guide shell: ${fileName}`);
+  }
+  return errors;
+}
+
+async function validateGuideHtmlShell(guideFiles) {
+  const errors = await validateGuideSharedAssets();
+  const expectedLinks = new Set(guideFiles.map((file) => path.basename(file).replace(/\.md$/, '.html')));
+  for (const file of guideFiles) {
+    errors.push(...validateGuideHtmlFile(file.replace(/\.md$/, '.html'), expectedLinks));
+  }
+  const index = readText(path.join(GUIDE_DIR, 'index.html'));
+  if (!/<html\b[^>]*\blang="ko"/.test(index)) {
+    errors.push('missing Korean language on guide redirect document');
+  }
+  return errors;
+}
 
 function readText(file) {
   return fs.readFileSync(file, 'utf8');
@@ -863,6 +927,7 @@ const jsonReportPath = parseJsonReportPath(process.argv.slice(2));
 
 const failures = [
   ...validateGuideSequence(guideFiles),
+  ...(await validateGuideHtmlShell(guideFiles)),
   ...validateStructure(guideFiles),
   ...validateDuplicateNumberedHeadings(guideFiles),
   ...validateLinks(files),

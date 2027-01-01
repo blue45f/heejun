@@ -50,8 +50,13 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const handlePdfDownload = async () => {
     setIsExporting(true)
-    await exportToPdf('full-resume-pdf-template', '김희준_이력서_통합본.pdf')
-    setIsExporting(false)
+    try {
+      await exportToPdf('full-resume-pdf-template', '김희준_이력서_통합본.pdf')
+    } catch (error) {
+      console.error('PDF export failed:', error)
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   const navItems = [
@@ -143,7 +148,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </button>
 
             <button
-              onClick={handlePdfDownload}
+              onClick={() => void handlePdfDownload()}
               disabled={isExporting}
               className="btn-primary"
               style={{ display: 'none' }} // Media query overrides this visually via inline styling helper or CSS
@@ -226,7 +231,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             <button
               onClick={() => {
                 setMenuOpen(false)
-                handlePdfDownload()
+                void handlePdfDownload()
               }}
               disabled={isExporting}
               className="btn-primary"
