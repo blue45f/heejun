@@ -312,6 +312,49 @@ const REQUIRED_GUIDE_SECTIONS = new Map([
   ],
 ]);
 
+// Validate the checked-in HTML, not only its Markdown source, so shared-shell
+// and search accessibility regressions fail the same guide gate.
+function validateGuideHtmlShell(guideFiles) {
+  const errors = [];
+  const styleHref = 'guide-shell.css';
+  const scriptSrc = 'guide-shell.js';
+  for (const asset of [styleHref, scriptSrc]) {
+    const assetPath = path.join(GUIDE_DIR, asset);
+    if (!fs.existsSync(assetPath) || fs.statSync(assetPath).size === 0) {
+      errors.push(`missing shared guide asset: ${asset}`);
+    }
+  }
+  for (const file of guideFiles) {
+    const htmlFile = file.replace(/\.md$/, '.html');
+    if (!fs.existsSync(htmlFile)) {
+      errors.push(`missing generated guide: ${path.basename(htmlFile)}`);
+      continue;
+    }
+    const html = readText(htmlFile);
+    const article = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0];
+    if (!article || /<script\b/i.test(article)) {
+      errors.push(`unexpected executable markup in guide article: ${path.basename(htmlFile)}`);
+    }
+    const search = html.match(/<input\b[^>]*\bid="search-input"[^>]*>/g) ?? [];
+    if (search.length !== 1 || !/\baria-label="가이드 검색"/.test(search[0])) {
+      errors.push(`unlabelled guide search: ${path.basename(htmlFile)}`);
+    }
+    if (
+      (html.match(/<link\b[^>]*\bhref="guide-shell\.css"[^>]*>/g) ?? []).length !== 1 ||
+      (html.match(/<script\b[^>]*\bsrc="guide-shell\.js"[^>]*>/g) ?? []).length !== 1 ||
+      html.includes('Generate TOC Dynamically') ||
+      html.includes('--left-sidebar-width: 320px;')
+    ) {
+      errors.push(`duplicated or missing shared guide shell: ${path.basename(htmlFile)}`);
+    }
+  }
+  const index = readText(path.join(GUIDE_DIR, 'index.html'));
+  if (!/<html\b[^>]*\blang="ko"/.test(index)) {
+    errors.push('missing Korean language on guide redirect document');
+  }
+  return errors;
+}
+
 function readText(file) {
   return fs.readFileSync(file, 'utf8');
 }
@@ -863,6 +906,7 @@ const jsonReportPath = parseJsonReportPath(process.argv.slice(2));
 
 const failures = [
   ...validateGuideSequence(guideFiles),
+  ...validateGuideHtmlShell(guideFiles),
   ...validateStructure(guideFiles),
   ...validateDuplicateNumberedHeadings(guideFiles),
   ...validateLinks(files),
