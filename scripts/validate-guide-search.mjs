@@ -1,27 +1,62 @@
 import assert from 'node:assert/strict'
-import { runInNewContext } from 'node:vm'
 
-// Execute the exact shared browser script with a minimal DOM fixture.
-// This check runs in the existing dependency-free guide validation gate.
-export function validateGuideSearch(source) {
-  function element(tag) {
-    return {
-      tag,
-      attributes: {},
-      children: [],
-      events: {},
-      style: {},
-      append(...children) {
-        this.children.push(...children)
-      },
-      setAttribute(name, value) {
-        this.attributes[name] = value
-      },
-      addEventListener(name, callback) {
-        this.events[name] = callback
-      },
+function element(tag) {
+  return {
+    tag,
+    attributes: {},
+    children: [],
+    events: {},
+    style: {},
+    append(...children) {
+      this.children.push(...children)
+    },
+    setAttribute(name, value) {
+      this.attributes[name] = value
+    },
+    addEventListener(name, callback) {
+      this.events[name] = callback
+    },
+  }
+}
+
+function installBrowserFixture(browserGlobals) {
+  const original = Object.entries(browserGlobals).map(([name]) => [
+    name,
+    Object.getOwnPropertyDescriptor(globalThis, name),
+  ])
+  Object.assign(globalThis, browserGlobals)
+  return () => {
+    for (const [name, descriptor] of original) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else Reflect.deleteProperty(globalThis, name)
     }
   }
+}
+
+function assertSearchWidget(header, docItems) {
+  assert.equal(header.children.length, 1)
+  const [icon, input] = header.children[0].children
+  assert.equal(icon.tag, 'svg')
+  assert.equal(icon.attributes['aria-hidden'], 'true')
+  assert.equal(input.tag, 'input')
+  assert.equal(input.type, 'text')
+  assert.equal(input.id, 'search-input')
+  assert.equal(input.attributes['aria-label'], '가이드 검색')
+  const visible = (query) => {
+    input.value = query
+    input.events.input()
+    return docItems.map((item) => item.style.display !== 'none')
+  }
+  assert.deepEqual(visible('  ReAcT  '), [false, true, false])
+  assert.deepEqual(visible('07'), [false, false, true])
+  assert.deepEqual(visible('가이드'), [true, false, true])
+  assert.deepEqual(visible('없음'), [false, false, false])
+  assert.deepEqual(visible(''), [true, true, true])
+}
+
+// Import the exact checked-in browser module by its literal path. The fixture
+// supplies browser globals only for this test and restores them afterwards.
+export async function validateGuideSearch() {
   const header = element('header')
   const docItems = [
     ['00', 'AI-First 개발 표준 가이드'],
@@ -34,6 +69,8 @@ export function validateGuideSearch(source) {
     },
   }))
   const events = {}
+  const windowEvents = {}
+  const observations = []
   const document = {
     body: element('body'),
     addEventListener(name, callback) {
@@ -58,38 +95,38 @@ export function validateGuideSearch(source) {
       )
     },
   }
-  runInNewContext(
-    source,
-    {
-      document,
-      window: { addEventListener() {} },
-      mermaid: { initialize() {} },
-      MutationObserver: class {
-        observe() {}
+  const restore = installBrowserFixture({
+    document,
+    window: {
+      addEventListener(name, callback) {
+        windowEvents[name] = callback
       },
     },
-    { timeout: 1000 },
-  )
-
-  events.DOMContentLoaded()
-  assert.equal(header.children.length, 1)
-  const [icon, input] = header.children[0].children
-  assert.equal(icon.tag, 'svg')
-  assert.equal(icon.attributes['aria-hidden'], 'true')
-  assert.equal(input.tag, 'input')
-  assert.equal(input.type, 'text')
-  assert.equal(input.id, 'search-input')
-  assert.equal(input.attributes['aria-label'], '가이드 검색')
-  const visible = (query) => {
-    input.value = query
-    input.events.input()
-    return docItems.map((item) => item.style.display !== 'none')
+    mermaid: {
+      initialize(options) {
+        assert.equal(options.theme, 'dark')
+      },
+    },
+    MutationObserver: class {
+      constructor(callback) {
+        assert.equal(typeof callback, 'function')
+      }
+      observe(target, options) {
+        observations.push({ target, options })
+      }
+    },
+  })
+  try {
+    await import('../public/개발가이드/guide-shell.js')
+    events.DOMContentLoaded()
+    assert.equal(typeof windowEvents.load, 'function')
+    assert.deepEqual(observations, [
+      { target: document.body, options: { childList: true, subtree: true } },
+    ])
+    assertSearchWidget(header, docItems)
+    events.DOMContentLoaded()
+    assert.equal(header.children.length, 1)
+  } finally {
+    restore()
   }
-  assert.deepEqual(visible('  ReAcT  '), [false, true, false])
-  assert.deepEqual(visible('07'), [false, false, true])
-  assert.deepEqual(visible('가이드'), [true, false, true])
-  assert.deepEqual(visible('없음'), [false, false, false])
-  assert.deepEqual(visible(''), [true, true, true])
-  events.DOMContentLoaded()
-  assert.equal(header.children.length, 1)
 }
